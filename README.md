@@ -16,7 +16,7 @@
 ```bash
 # محتاج JDK 17+ وAndroid SDK (compileSdk 36)
 ./gradlew :admin:assembleDebug          # نسخة تجربة
-./gradlew :admin:testDebugUnitTest      # الاختبارات (Paparazzi + وحدة)
+./gradlew :admin:testDebugUnitTest      # اختبارات وحدة لطبقة الـAPI (بدون Paparazzi)
 ./gradlew :admin:assembleRelease        # نسخة إصدار — محتاجة keystore.properties (مش في الريبو)
 ```
 - مفتاح Supabase العمومي (publishable) في `gradle.properties`، وينفع يتغيّر من سطر الأوامر:

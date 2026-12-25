@@ -12,7 +12,6 @@ firebaseMessaging = "24.1.2"
 ktor = "3.6.2"
 serialization = "1.13.0"
 junit = "4.13.2"
-paparazzi = "2.0.0-alpha05.1"
 desugar = "2.1.5"
 googleServices = "4.6.0"
 
@@ -45,4 +44,3 @@ kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
-paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }

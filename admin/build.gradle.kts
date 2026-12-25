@@ -7,7 +7,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.paparazzi)
 }
 
 // Same company keystore as the technician app, from the same file, so this build updates the admin
@@ -112,5 +111,4 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
-    testImplementation("app.cash.paparazzi:paparazzi:2.0.0-alpha05.1")
 }
