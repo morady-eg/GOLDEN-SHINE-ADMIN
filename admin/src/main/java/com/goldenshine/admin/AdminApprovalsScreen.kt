@@ -129,9 +129,9 @@ private fun ApprovalCard(
             Text(kindLabel(row.kind), color = GsAdmin.BlueDark, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(4.dp))
-        val amount = row.amount
+        val amount = row.amountPiasters
         Text(
-            if (amount != null) "${trimAmount(amount)} ج.م" else row.detail.ifBlank { "—" },
+            if (amount != null) "${formatPiasters(amount)} ج.م" else row.detail.ifBlank { "—" },
             color = GsAdmin.Ink,
             fontSize = 13.sp,
         )

@@ -1,6 +1,7 @@
 package com.goldenshine.admin
 
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -14,7 +15,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = AdminRepository.fromBuild()
+        // The device identity the Worker stores and an ops account approves. Stable per install,
+        // never cleared with the session, and long enough for the server's 16-char minimum.
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
+        val deviceFingerprint = "gsadmin-" + androidId.ifBlank { "unknown-device" }
+        val repository = AdminRepository.fromBuild(deviceFingerprint)
         setContent { AdminTheme { AdminRoot(repository) } }
     }
 }
@@ -23,7 +28,6 @@ private sealed interface AdminScreen {
     data object Login : AdminScreen
     data class Home(val profile: AdminProfile) : AdminScreen
     data object Approvals : AdminScreen
-    data object Inbox : AdminScreen
 }
 
 @Composable
@@ -56,12 +60,12 @@ private fun AdminRoot(repository: AdminRepository) {
                 onOpen = { module ->
                     when {
                         module.title == "الموافقات" -> screen = AdminScreen.Approvals
-                        module.title == "الإشعارات" -> screen = AdminScreen.Inbox
                         module.ready -> Unit
                         else -> note = "«${module.title}» مش في النسخة دي لسه"
                     }
                 },
                 onSignOut = {
+                    scope.launch { repository.signOut() }
                     signedIn = null
                     screen = AdminScreen.Login
                 },
@@ -81,12 +85,5 @@ private fun AdminRoot(repository: AdminRepository) {
             },
         )
 
-        AdminScreen.Inbox -> AdminInboxScreen(
-            load = { repository.inbox() },
-            markRead = { id -> repository.markInboxRead(id) },
-            onBack = {
-                screen = signedIn?.let { AdminScreen.Home(it) } ?: AdminScreen.Login
-            },
-        )
     }
 }

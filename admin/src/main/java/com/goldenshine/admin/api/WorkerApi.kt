@@ -127,6 +127,18 @@ class WorkerApi(
             params = mapOf("employee_id" to employeeId),
         ).toString()
 
+    /** Ops decision on a deduction (expense or penalty). Returns the server's resulting status. */
+    fun decideDeduction(deductionId: String, decision: String, reason: String? = null): String {
+        val body = buildString {
+            append("{\"deduction_id\":\"").append(deductionId).append("\",")
+            append("\"decision\":\"").append(decision).append("\"")
+            if (reason != null) append(",\"reason\":\"").append(reason.replace("\"", "\\\"")).append("\"")
+            append("}")
+        }
+        val response = send("POST", "/finance/deductions/decision", body = body)
+        return json.decodeFromString(DeductionDecisionResponse.serializer(), response).status.orEmpty()
+    }
+
     private fun <T> get(path: String, serializer: kotlinx.serialization.DeserializationStrategy<T>, params: Map<String, String> = emptyMap()): T {
         val query = if (params.isEmpty()) "" else params.entries.joinToString("&", prefix = "?") { (k, v) -> "$k=${encode(v)}" }
         return json.decodeFromString(serializer, send("GET", path + query))

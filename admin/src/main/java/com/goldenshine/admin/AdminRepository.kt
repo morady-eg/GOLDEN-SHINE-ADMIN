@@ -1,21 +1,15 @@
 package com.goldenshine.admin
 
-import com.goldenshine.employee.core.AuthApi
-import com.goldenshine.employee.core.GsError
-import com.goldenshine.employee.core.GsHttp
-import com.goldenshine.employee.core.GsText
-import com.goldenshine.employee.core.Postgrest
-import com.goldenshine.employee.core.bool
-import com.goldenshine.employee.core.int
-import com.goldenshine.employee.core.str
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import com.goldenshine.admin.api.ApiException
+import com.goldenshine.admin.api.WorkerApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** The admin roles slice 1 lets in. Everything else is refused with a plain sentence. */
+/** The roles this app lets in. Everyone else is refused with a sentence, not a half-empty screen. */
 enum class AdminRole(val serverKey: String, val labelAr: String) {
     OPS_MANAGER("ops_manager", "مدير التشغيل"),
-    GENERAL_MANAGER("general_manager", "المدير العام");
+    GENERAL_MANAGER("gm", "المدير العام"),
+    DEPUTY("deputy_accounts", "نائب المدير العام");
 
     companion object {
         fun from(server: String?): AdminRole? = entries.firstOrNull { it.serverKey == server }
@@ -25,113 +19,98 @@ enum class AdminRole(val serverKey: String, val labelAr: String) {
 data class AdminProfile(
     val id: String,
     val name: String,
-    val phone: String,
+    val username: String,
     val role: AdminRole,
 )
 
-/** What one approval row is, as the approvals screen shows it. */
+/** One row of the deductions ledger waiting on an Ops decision. */
 data class ApprovalRow(
     val id: String,
     val employeeName: String,
     val kind: String,
-    val amount: Double?,
+    val amountPiasters: Long?,
     val detail: String,
     val stage: Int,
     val createdAt: String,
 )
 
-/** The outcome of one decision tap. Never "applied" unless the server's own row says so. */
+/** What one decision tap actually achieved, as the server reported it. */
 enum class DecisionOutcome { APPLIED, ALREADY_DECIDED, NOT_FOUND, REFUSED }
 
-class AdminRepository(
-    private val http: GsHttp,
-    private val auth: AuthApi,
-    private val rest: Postgrest,
-) {
-    /** Signs in with the same GoTrue call the other apps use and then reads the person's row. */
-    suspend fun signIn(phone: String, password: String): AdminProfile {
-        val session = auth.signIn(phone, password)
-        http.accessToken = session.accessToken
-        val rows = rest.rows(
-            "profiles?select=id,name,phone,role,active&id=eq.${session.userId}",
+/**
+ * The admin app's only data path: the payroll Worker.
+ *
+ * Supabase is gone from this app by the user's decision (25 December 2026): no GoTrue sign-in and no
+ * PostgREST reads. A screen whose route does not exist on the Worker waits for the route instead of
+ * reading somewhere else.
+ */
+class AdminRepository(private val api: WorkerApi) {
+
+    suspend fun signIn(usernameOrMobile: String, password: String): AdminProfile = withContext(Dispatchers.IO) {
+        val identity = usernameOrMobile.trim()
+        val session = if (MOBILE.matches(identity)) {
+            api.loginWithMobile(identity, password)
+        } else {
+            api.login(identity, password)
+        }
+        val role = AdminRole.from(session.role)
+            ?: throw ApiException.Forbidden(403, "ROLE_NOT_ALLOWED")
+        val name = runCatching {
+            api.employees().firstOrNull { it.id == session.employeeId }?.name
+        }.getOrNull().orEmpty()
+        AdminProfile(
+            id = session.id,
+            name = name.ifBlank { identity },
+            username = identity,
+            role = role,
         )
-        val row = rows.firstOrNull() ?: throw GsError("الحساب غير مفعل. تواصل مع مدير التشغيل", permanent = true)
-        if (!row.bool("active")) throw GsError("الحساب موقوف أو محذوف. تواصل مع مدير التشغيل", permanent = true)
-        val role = AdminRole.from(row.str("role"))
-            ?: throw GsError("التطبيق ده لمدير التشغيل والمدير العام بس.", permanent = true)
-        return AdminProfile(row.str("id"), row.str("name"), row.str("phone"), role)
     }
 
-    /** Pending advance/materials requests waiting on a decision, newest first. */
-    suspend fun pendingApprovals(): List<ApprovalRow> {
-        val rows = rest.rows(
-            "chain_requests?select=id,employee_id,kind,amount,detail,stage,created_at,employee:profiles(name)" +
-                "&stage=in.(0,1)&order=created_at.desc&limit=100",
-        )
-        return rows.mapNotNull { row ->
-            val id = row.str("id").ifBlank { return@mapNotNull null }
-            ApprovalRow(
-                id = id,
-                employeeName = row.str("employee_name").ifBlank {
-                    (row["employee"] as? JsonObject)?.str("name").orEmpty()
-                },
-                kind = row.str("kind"),
-                amount = row["amount"]?.toString()?.trim('"')?.toDoubleOrNull(),
-                detail = row.str("detail"),
-                stage = row.int("stage"),
-                createdAt = row.str("created_at"),
-            )
-        }
-    }
+    suspend fun signOut() = withContext(Dispatchers.IO) { runCatching { api.logout() } }
 
     /**
-     * One decision tap. The server function `decide_chain` returns nothing, so the outcome is read
-     * back from the row: a row that moved to the stage this tap asked for is APPLIED, a row that
-     * carries someone else's decision is ALREADY_DECIDED, and a row that is gone is NOT_FOUND.
-     * Nothing here invents a return contract the server does not have.
+     * Requests waiting for Ops. The ledger is the only approvals surface the Worker has: an expense or
+     * penalty sits at `pending_supervisor` until the supervisor hands it on, then `pending_ops`.
      */
-    suspend fun decide(id: String, approve: Boolean): DecisionOutcome {
-        val wanted = if (approve) 2 else 3
-        return try {
-            rest.rpc("decide_chain", buildJsonObject { put("p_id", id); put("p_ok", approve) })
-            val after = rest.rows("chain_requests?select=id,stage,decided_by&id=eq.$id")
-            val row = after.firstOrNull() ?: return DecisionOutcome.NOT_FOUND
-            val stage = row.int("stage")
-            when {
-                stage == wanted -> DecisionOutcome.APPLIED
-                stage == 2 || stage == 3 -> DecisionOutcome.ALREADY_DECIDED
-                else -> DecisionOutcome.REFUSED
+    suspend fun pendingApprovals(): List<ApprovalRow> = withContext(Dispatchers.IO) {
+        api.deductions()
+            .filter { it.status == "pending_ops" || it.status == "pending_supervisor" }
+            .map { row ->
+                ApprovalRow(
+                    id = row.deductionId,
+                    employeeName = row.fullName.ifBlank { row.employeeCode },
+                    kind = if (row.category == "penalty") "جزاء" else "مصروف",
+                    amountPiasters = row.amountPiasters,
+                    detail = row.description.orEmpty(),
+                    stage = if (row.status == "pending_ops") 1 else 0,
+                    createdAt = row.monthKey,
+                )
             }
-        } catch (e: GsError) {
-            if (e.permanent) DecisionOutcome.REFUSED else throw e
+    }
+
+    /** Ops decides; the outcome is read from the server's own response, never assumed. */
+    suspend fun decide(id: String, approve: Boolean): DecisionOutcome = withContext(Dispatchers.IO) {
+        try {
+            val status = api.decideDeduction(
+                deductionId = id,
+                decision = if (approve) "approve" else "reject",
+                reason = if (approve) null else "رفض من تطبيق الإدارة",
+            )
+            if (status == "approved" || status == "rejected") DecisionOutcome.APPLIED else DecisionOutcome.REFUSED
+        } catch (error: ApiException.NotFound) {
+            DecisionOutcome.NOT_FOUND
+        } catch (error: ApiException.Conflict) {
+            DecisionOutcome.ALREADY_DECIDED
+        } catch (error: ApiException.Forbidden) {
+            DecisionOutcome.REFUSED
         }
-    }
-
-    /** The notifications inbox, newest first. */
-    suspend fun inbox(): List<InboxRow> = rest.rows(
-        "inbox?select=id,title,body,kind,ref,created_at,read_at&order=created_at.desc&limit=100",
-    ).mapNotNull { row ->
-        val id = row.str("id").ifBlank { return@mapNotNull null }
-        InboxRow(
-            id = id,
-            title = row.str("title"),
-            body = row.str("body"),
-            createdAt = row.str("created_at"),
-            unread = row.str("read_at").isBlank(),
-        )
-    }
-
-    suspend fun markInboxRead(id: String) {
-        rest.rpc("inbox_mark_read", buildJsonObject { put("p_id", id) })
     }
 
     companion object {
-        fun fromBuild(): AdminRepository {
-            val http = GsHttp(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
-            return AdminRepository(http, AuthApi(http), Postgrest(http))
-        }
+        private val MOBILE = Regex("^01[0-9]{9}$")
+
+        /** Built from the app's build config; the base URL is the Worker, nothing else. */
+        fun fromBuild(deviceFingerprint: String): AdminRepository =
+            AdminRepository(WorkerApi(BuildConfig.WORKER_BASE_URL, deviceFingerprint))
     }
 }
-
-/** Phone digits only, so the field never carries spaces or Arabic-Indic digits into the call. */
-fun cleanPhone(raw: String): String = GsText.latinDigits(raw.trim())

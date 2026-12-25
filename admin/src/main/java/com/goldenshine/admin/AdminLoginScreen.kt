@@ -72,9 +72,9 @@ fun AdminLoginScreen(
             OutlinedTextField(
                 value = phone,
                 onValueChange = { phone = it },
-                label = { Text("رقم الموبايل") },
+                label = { Text("اسم المستخدم أو رقم الموبايل") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -101,7 +101,7 @@ fun AdminLoginScreen(
                     error = null
                     scope.launch {
                         try {
-                            onSignedIn(repository.signIn(cleanPhone(phone), password))
+                            onSignedIn(repository.signIn(phone, password))
                         } catch (e: Exception) {
                             error = e.message ?: "تعذر تسجيل الدخول. جرّب تاني."
                         } finally {

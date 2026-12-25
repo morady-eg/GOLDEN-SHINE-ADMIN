@@ -24,7 +24,7 @@ class JvmHttpTransport(private val timeoutMs: Int = 30_000) : Transport {
             requestMethod = request.method
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
-            headers.forEach { (name, value) -> setRequestProperty(name, value) }
+            request.headers.forEach { (name, value) -> setRequestProperty(name, value) }
             if (request.body != null) doOutput = true
         }
         try {

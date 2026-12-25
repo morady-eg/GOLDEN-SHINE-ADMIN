@@ -182,3 +182,11 @@ data class AuditResponse(val events: List<AuditEvent> = emptyList())
 
 @Serializable
 data class ErrorBody(val error: String? = null, val message: String? = null)
+
+@Serializable
+data class DeductionDecisionResponse(
+    val ok: Boolean = false,
+    @SerialName("deduction_id") val deductionId: String? = null,
+    val status: String? = null,
+    @SerialName("request_id") val requestId: String? = null,
+)

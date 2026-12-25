@@ -14,11 +14,10 @@ plugins {
 val keystoreFile = rootProject.file("keystore.properties")
 val keyProps = Properties().apply { if (keystoreFile.exists()) load(FileInputStream(keystoreFile)) }
 
-val gsSupabaseUrl = (findProperty("gs.supabaseUrl") as String?) ?: "https://smsqsegfylbrwrbqhpfx.supabase.co"
-val gsSupabaseAnonKey = (findProperty("gs.supabaseAnonKey") as String?)
-    ?: (rootProject.file("gradle.properties").takeIf { it.exists() }
-        ?.readLines()?.firstOrNull { it.startsWith("gs.supabaseAnonKey=") }?.substringAfter('=') ?: "")
-if (gsSupabaseAnonKey.isBlank()) throw GradleException("gs.supabaseAnonKey is empty; pass -Pgs.supabaseAnonKey=<key>.")
+// The admin app talks to the payroll Worker only. Supabase is removed by the user's decision
+// (25 December 2026): no GoTrue sign-in and no PostgREST reads anywhere in this app.
+val gsWorkerBaseUrl = (findProperty("gs.workerBaseUrl") as String?)
+    ?: "https://golden-shine-payroll-staging-20261224.morady-eg.workers.dev"
 
 android {
     namespace = "com.goldenshine.admin"
@@ -31,8 +30,7 @@ android {
         // The admin app live on the phones is 1.6.4 build 30. Android refuses a lower versionCode.
         versionCode = 31
         versionName = "2.0.0"
-        buildConfigField("String", "SUPABASE_URL", "\"$gsSupabaseUrl\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$gsSupabaseAnonKey\"")
+        buildConfigField("String", "WORKER_BASE_URL", "\"$gsWorkerBaseUrl\"")
     }
 
     signingConfigs {

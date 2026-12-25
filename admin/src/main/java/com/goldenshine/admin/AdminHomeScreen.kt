@@ -65,7 +65,6 @@ fun adminModules(profile: AdminProfile, pendingApprovals: Int, attendanceGaps: I
     add(AdminModule("الموافقات", Icons.Filled.Checklist, GsAdmin.Blue, pendingApprovals, ready = true))
     add(AdminModule("طلبات المصاريف", Icons.Filled.Payments, GsAdmin.Gold, pendingApprovals, ready = true))
     add(AdminModule("تسجيل الحضور", Icons.Filled.CalendarMonth, GsAdmin.Success, attendanceGaps, ready = true))
-    add(AdminModule("الإشعارات", Icons.Filled.Notifications, GsAdmin.Warning, 0, ready = true))
     add(AdminModule("الموظفون", Icons.Filled.Groups, GsAdmin.BlueDark))
     add(AdminModule("المواقع والورديات", Icons.Filled.LocationCity, GsAdmin.Navy))
     add(AdminModule("بحث", Icons.Filled.Search, GsAdmin.Silver))
